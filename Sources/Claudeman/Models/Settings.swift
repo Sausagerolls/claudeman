@@ -19,6 +19,7 @@ enum SettingsKey {
     static let remoteEnabled = "remoteEnabled"
     static let remotePort = "remotePort"
     static let remoteKeepAwake = "remoteKeepAwake"
+    static let agentTools = "agentTools"
 }
 
 enum SettingsDefault {
@@ -128,6 +129,8 @@ extension UserDefaults {
 
     var remoteEnabled: Bool { bool(forKey: SettingsKey.remoteEnabled) }
     var remoteKeepAwake: Bool { object(forKey: SettingsKey.remoteKeepAwake) as? Bool ?? true }
+    /// Whether new Claude sessions get the Claudeman MCP tools for talking to other sessions.
+    var agentTools: Bool { object(forKey: SettingsKey.agentTools) as? Bool ?? true }
 
     var remotePort: UInt16 {
         let value = integer(forKey: SettingsKey.remotePort)

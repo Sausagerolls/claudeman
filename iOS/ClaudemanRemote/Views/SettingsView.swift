@@ -45,7 +45,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Chat")
                 } footer: {
-                    Text("Tool steps are the “Read”, “Edit” and “Bash” rows between messages. Battery Saver checks the Mac less often; Fast feels more live but uses more battery.")
+                    Text("Tool steps are the “Read”, “Edit” and “Bash” rows between messages. Battery Saver checks the computer less often; Fast feels more live but uses more battery.")
                 }
 
                 Section {
@@ -70,9 +70,9 @@ struct SettingsView: View {
                     Text("Tap + on a project to start this kind of session. Touch and hold + for the other option.")
                 }
 
-                Section("Paired Macs") {
+                Section("Paired Computers") {
                     if store.macs.isEmpty {
-                        Text("No Macs paired.").foregroundStyle(.secondary)
+                        Text("No computers paired.").foregroundStyle(.secondary)
                     }
                     ForEach(store.macs) { mac in
                         HStack {
@@ -106,14 +106,14 @@ struct SettingsView: View {
                 }
             }
             .confirmationDialog(
-                "Forget \(macToForget?.name ?? "Mac")?",
+                "Forget \(macToForget?.name ?? "computer")?",
                 isPresented: Binding(get: { macToForget != nil }, set: { if !$0 { macToForget = nil } }),
                 titleVisibility: .visible,
                 presenting: macToForget
             ) { mac in
                 Button("Forget", role: .destructive) { store.remove(mac) }
             } message: { _ in
-                Text("You'll need to pair again to control this Mac.")
+                Text("You'll need to pair again to control this computer.")
             }
         }
     }

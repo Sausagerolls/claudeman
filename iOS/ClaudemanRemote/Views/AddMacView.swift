@@ -26,17 +26,17 @@ struct AddMacView: View {
                             .font(.headline)
                     }
                 } footer: {
-                    Text("On your Mac, open Claudeman › Settings › Remote and click “Pair Device…”. You can also scan the code with the Camera app.")
+                    Text("On your computer, open Claudeman › Settings › Remote and click “Pair Device…”. You can also scan the code with the Camera app.")
                 }
 
                 Section {
-                    if discovery.macs.isEmpty {
+                    if discovery.computers.isEmpty {
                         HStack {
                             ProgressView()
-                            Text("Looking for Macs…").foregroundStyle(.secondary)
+                            Text("Looking for computers…").foregroundStyle(.secondary)
                         }
                     }
-                    ForEach(discovery.macs) { mac in
+                    ForEach(discovery.computers) { mac in
                         Button {
                             Task { await choose(mac) }
                         } label: {
@@ -54,7 +54,7 @@ struct AddMacView: View {
                     if let problem = discovery.problem {
                         Text(problem)
                     } else {
-                        Text("Your Mac appears here when Claudeman is open and remote control is on.")
+                        Text("Your computer appears here when Claudeman is open and remote control is on.")
                     }
                 }
 
@@ -72,14 +72,14 @@ struct AddMacView: View {
                 } header: {
                     Text("Enter Address")
                 } footer: {
-                    Text("Away from home? Install Tailscale on both devices and use the Mac's Tailscale address (100.x.x.x) or MagicDNS name, shown in Claudeman › Settings › Remote.")
+                    Text("Away from home? Install Tailscale on both devices and use the computer's Tailscale address (100.x.x.x) or MagicDNS name, shown in Claudeman › Settings › Remote.")
                 }
 
                 if let message {
                     Section { Text(message).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("Add Mac")
+            .navigationTitle("Add Computer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -109,7 +109,7 @@ struct AddMacView: View {
         .onDisappear { discovery.stop() }
     }
 
-    private func choose(_ mac: DiscoveredMac) async {
+    private func choose(_ mac: DiscoveredComputer) async {
         message = nil
         resolving = mac.id
         defer { resolving = nil }
@@ -161,7 +161,7 @@ struct PairView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Mac") {
+                LabeledContent("Computer") {
                     if let info {
                         Text(info.name)
                     } else if infoError != nil {
@@ -189,7 +189,7 @@ struct PairView: View {
                 } header: {
                     Text("Pairing Code")
                 } footer: {
-                    Text("On the Mac, open Claudeman › Settings › Remote and click “Pair Device…”.")
+                    Text("On the computer, open Claudeman › Settings › Remote and click “Pair Device…”.")
                 }
             }
 
@@ -241,11 +241,11 @@ struct PairView: View {
         }
 
         guard let (host, info) = result else {
-            infoError = "Couldn't connect. Check that remote control is on, and that this device is on the same network as the Mac (or on Tailscale)."
+            infoError = "Couldn't connect. Check that remote control is on, and that this device is on the same network as the computer (or on Tailscale)."
             return
         }
         guard info.apiVersion == RemoteAPI.version else {
-            infoError = "This Mac runs a different version of Claudeman. Update both apps."
+            infoError = "This computer runs a different version of Claudeman. Update both apps."
             return
         }
         self.host = host

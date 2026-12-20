@@ -29,10 +29,10 @@ struct RootView: View {
                     offsets.map { store.macs[$0] }.forEach(store.remove)
                 }
             }
-            .navigationTitle("Macs")
+            .navigationTitle("Computers")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { isAdding = true } label: { Label("Add Mac", systemImage: "plus") }
+                    Button { isAdding = true } label: { Label("Add Computer", systemImage: "plus") }
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
@@ -44,11 +44,11 @@ struct RootView: View {
             .overlay {
                 if store.macs.isEmpty {
                     ContentUnavailableView {
-                        Label("No Macs Paired", systemImage: "laptopcomputer.and.iphone")
+                        Label("No Computers Paired", systemImage: "laptopcomputer.and.iphone")
                     } description: {
-                        Text("On your Mac, open Claudeman › Settings › Remote and turn on remote control. Then pair this device.")
+                        Text("On your computer, open Claudeman › Settings › Remote and turn on remote control. Then pair this device.")
                     } actions: {
-                        Button("Pair a Mac") { isAdding = true }
+                        Button("Pair a Computer") { isAdding = true }
                             .buttonStyle(.borderedProminent)
                     }
                 }
@@ -56,11 +56,11 @@ struct RootView: View {
         } detail: {
             if let mac = store.macs.first(where: { $0.id == selection }) {
                 NavigationStack {
-                    DashboardView(mac: mac)
+                    DashboardView(mac: mac, store: store)
                 }
                 .id(mac.id)
             } else {
-                ContentUnavailableView("Select a Mac", systemImage: "laptopcomputer")
+                ContentUnavailableView("Select a Computer", systemImage: "laptopcomputer")
             }
         }
         .sheet(isPresented: $isAdding, onDismiss: { scannedLink = nil }) {

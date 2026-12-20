@@ -47,7 +47,7 @@ struct QRScannerView: View {
                     .accessibilityLabel("Close")
                 }
                 Spacer()
-                Text("Point at the QR code in Claudeman › Settings › Remote on your Mac")
+                Text("Point at the QR code in Claudeman › Settings › Remote on your computer")
                     .font(.callout)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white)

@@ -439,7 +439,7 @@ struct SessionChatView: View {
         } catch is CancellationError {
         } catch let error as URLError where error.code == .cancelled {
         } catch RemoteError.server(_, status: 404) {
-            connectionError = "Closed on the Mac"
+            connectionError = "Closed on the computer"
             session?.isRunning = false
         } catch {
             connectionError = "Reconnecting…"

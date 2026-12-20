@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject private var linked = LinkedComputers.shared
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -12,6 +13,9 @@ struct ContentView: View {
             if let project = model.selectedProject {
                 ProjectDetailView(project: project)
                     .id(project.id)
+            } else if let id = model.selectedProjectID, let remote = linked.remoteProject(id: id) {
+                RemoteProjectView(computer: remote.computer, projectID: id)
+                    .id(id)
             } else {
                 ContentUnavailableView {
                     Label("No Project Selected", systemImage: "folder")

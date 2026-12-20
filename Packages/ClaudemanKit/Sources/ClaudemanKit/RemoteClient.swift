@@ -1,12 +1,11 @@
-import ClaudemanKit
 import Foundation
 
-enum RemoteError: LocalizedError {
+public enum RemoteError: LocalizedError {
     case server(String, status: Int)
     case unauthorized(String)
     case badAddress
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .server(let message, _): message
         case .unauthorized(let message): message
@@ -15,10 +14,21 @@ enum RemoteError: LocalizedError {
     }
 }
 
-/// HTTP client for the Claudeman Mac app's remote-control API.
-struct RemoteClient: Sendable {
-    let baseURL: URL
-    var token: String?
+/// HTTP client for a Claudeman computer's remote-control API (Mac or Windows).
+public struct RemoteClient: Sendable {
+    public let baseURL: URL
+    public var token: String?
+
+    public init(baseURL: URL, token: String?) {
+        self.baseURL = baseURL
+        self.token = token
+    }
+
+    /// `http://host:port`, with IPv6 literals bracketed.
+    public static func baseURL(host: String, port: UInt16) -> URL? {
+        let authority = host.contains(":") ? "[\(host)]" : host
+        return URL(string: "http://\(authority):\(port)")
+    }
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -29,53 +39,71 @@ struct RemoteClient: Sendable {
         return URLSession(configuration: configuration)
     }()
 
-    func info(timeout: TimeInterval? = nil) async throws -> ServerInfo {
+    public func info(timeout: TimeInterval? = nil) async throws -> ServerInfo {
         try await send("GET", RemoteAPI.Path.info, rawBody: nil, contentType: nil, timeout: timeout)
     }
 
-    func pair(code: String, deviceName: String) async throws -> PairResponse {
+    public func pair(code: String, deviceName: String) async throws -> PairResponse {
         try await send("POST", RemoteAPI.Path.pair, body: PairRequest(code: code, deviceName: deviceName))
     }
 
-    func status() async throws -> StatusResponse {
+    public func status() async throws -> StatusResponse {
         try await send("GET", RemoteAPI.Path.status)
     }
 
     @discardableResult
-    func startSession(projectID: UUID, mode: RemoteLaunchMode) async throws -> SessionResponse {
+    public func startSession(projectID: UUID, mode: RemoteLaunchMode) async throws -> SessionResponse {
         try await send("POST", RemoteAPI.Path.projectSessions(projectID), body: LaunchRequest(mode: mode))
     }
 
     @discardableResult
-    func restart(sessionID: UUID, mode: RemoteLaunchMode) async throws -> SessionResponse {
+    public func restart(sessionID: UUID, mode: RemoteLaunchMode) async throws -> SessionResponse {
         try await send("POST", RemoteAPI.Path.restart(sessionID), body: LaunchRequest(mode: mode))
     }
 
     @discardableResult
-    func stop(sessionID: UUID) async throws -> SessionResponse {
+    public func stop(sessionID: UUID) async throws -> SessionResponse {
         try await send("POST", RemoteAPI.Path.stop(sessionID))
     }
 
-    func close(sessionID: UUID) async throws {
+    public func close(sessionID: UUID) async throws {
         let _: [String: Bool] = try await send("DELETE", RemoteAPI.Path.session(sessionID))
     }
 
-    func chat(sessionID: UUID, after cursor: Int?) async throws -> ChatResponse {
+    @discardableResult
+    public func createFolder(name: String, projectIDs: [UUID] = []) async throws -> RemoteFolder {
+        try await send("POST", RemoteAPI.Path.folders, body: FolderRequest(name: name, projectIDs: projectIDs))
+    }
+
+    @discardableResult
+    public func renameFolder(id: UUID, to name: String) async throws -> RemoteFolder {
+        try await send("PATCH", RemoteAPI.Path.folder(id), body: FolderRequest(name: name))
+    }
+
+    public func deleteFolder(id: UUID) async throws {
+        let _: [String: Bool] = try await send("DELETE", RemoteAPI.Path.folder(id))
+    }
+
+    public func moveProject(id: UUID, toFolder folderID: UUID?) async throws {
+        let _: [String: Bool] = try await send("PUT", RemoteAPI.Path.projectFolder(id), body: MoveProjectRequest(folderID: folderID))
+    }
+
+    public func chat(sessionID: UUID, after cursor: Int?) async throws -> ChatResponse {
         var path = RemoteAPI.Path.chat(sessionID)
         if let cursor { path += "?after=\(cursor)" }
         return try await send("GET", path)
     }
 
-    func input(sessionID: UUID, _ input: InputRequest) async throws {
+    public func input(sessionID: UUID, _ input: InputRequest) async throws {
         let _: [String: Bool] = try await send("POST", RemoteAPI.Path.input(sessionID), body: input)
     }
 
-    func answer(sessionID: UUID, _ answer: AnswerRequest) async throws {
+    public func answer(sessionID: UUID, _ answer: AnswerRequest) async throws {
         let _: [String: Bool] = try await send("POST", RemoteAPI.Path.answer(sessionID), body: answer)
     }
 
     /// Raw bytes of an image in the conversation.
-    func imageData(sessionID: UUID, imageID: String) async throws -> Data {
+    public func imageData(sessionID: UUID, imageID: String) async throws -> Data {
         guard let url = URL(string: RemoteAPI.Path.image(sessionID, imageID), relativeTo: baseURL) else { throw RemoteError.badAddress }
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
@@ -87,7 +115,7 @@ struct RemoteClient: Sendable {
     }
 
     /// Uploads a JPEG and returns its attachment id.
-    func uploadImage(sessionID: UUID, jpeg: Data) async throws -> String {
+    public func uploadImage(sessionID: UUID, jpeg: Data) async throws -> String {
         let response: AttachmentResponse = try await send(
             "POST", RemoteAPI.Path.attachments(sessionID),
             rawBody: jpeg, contentType: "image/jpeg", timeout: 90

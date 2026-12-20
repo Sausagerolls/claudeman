@@ -40,6 +40,7 @@ struct HTTPResponse {
         case 403: "Forbidden"
         case 404: "Not Found"
         case 409: "Conflict"
+        case 202: "Accepted"
         case 413: "Payload Too Large"
         case 429: "Too Many Requests"
         default: "Error"
@@ -69,13 +70,18 @@ final class HTTPServer: @unchecked Sendable {
     private var listener: NWListener?
     private let handler: Handler
     private let onStateChange: @Sendable (State) -> Void
+    /// How long a connection may stay open, including the time the handler takes.
+    private let connectionLifetime: TimeInterval
 
-    init(handler: @escaping Handler, onStateChange: @escaping @Sendable (State) -> Void) {
+    init(connectionLifetime: TimeInterval = 90, handler: @escaping Handler, onStateChange: @escaping @Sendable (State) -> Void) {
+        self.connectionLifetime = connectionLifetime
         self.handler = handler
         self.onStateChange = onStateChange
     }
 
-    func start(port: UInt16, serviceName: String) {
+    /// Starts listening. With `serviceName` the server is advertised over Bonjour on every interface;
+    /// with `loopbackOnly` it only accepts connections from this computer (port 0 picks a free one).
+    func start(port: UInt16, serviceName: String?, loopbackOnly: Bool = false) {
         stop()
         onStateChange(.starting)
         do {
@@ -83,8 +89,17 @@ final class HTTPServer: @unchecked Sendable {
                 onStateChange(.failed("Invalid port \(port)."))
                 return
             }
-            let listener = try NWListener(using: .tcp, on: nwPort)
-            listener.service = NWListener.Service(name: serviceName, type: RemoteAPI.bonjourType)
+            let listener: NWListener
+            if loopbackOnly {
+                let parameters = NWParameters.tcp
+                parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: nwPort)
+                listener = try NWListener(using: parameters)
+            } else {
+                listener = try NWListener(using: .tcp, on: nwPort)
+            }
+            if let serviceName {
+                listener.service = NWListener.Service(name: serviceName, type: RemoteAPI.bonjourType)
+            }
             listener.stateUpdateHandler = { [weak self] state in
                 switch state {
                 case .ready:
@@ -118,7 +133,7 @@ final class HTTPServer: @unchecked Sendable {
         connection.start(queue: queue)
         receive(on: connection, buffer: Data())
         // Drop connections that never send a full request (generous enough for photo uploads).
-        queue.asyncAfter(deadline: .now() + 90) { [weak connection] in
+        queue.asyncAfter(deadline: .now() + connectionLifetime) { [weak connection] in
             if let connection, connection.state != .cancelled { connection.cancel() }
         }
     }

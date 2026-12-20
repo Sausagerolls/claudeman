@@ -7,18 +7,31 @@ struct RemoteSettingsView: View {
     @AppStorage(SettingsKey.remoteEnabled) private var enabled = false
     @AppStorage(SettingsKey.remotePort) private var port = Int(RemoteAPI.defaultPort)
     @AppStorage(SettingsKey.remoteKeepAwake) private var keepAwake = true
+    @AppStorage(SettingsKey.agentTools) private var agentTools = true
+    @ObservedObject private var linked = LinkedComputers.shared
 
     var body: some View {
         Form {
             Section {
-                Toggle("Allow remote control from iPhone and iPad", isOn: $enabled)
+                Toggle("Allow remote control from other devices", isOn: $enabled)
                 TextField("Port", value: $port, format: .number.grouping(.never))
                     .disabled(!enabled)
                 LabeledContent("Status") { statusLabel }
                 Toggle("Keep Mac awake while remote control is on", isOn: $keepAwake)
                     .disabled(!enabled)
             } footer: {
-                Text("Paired devices can manage sessions, read their conversations and send messages. A sleeping Mac can't answer your phone, so this stops idle sleep; the display can still turn off, and closing a laptop's lid still sleeps. This uses more battery when unplugged.")
+                Text("Paired iPhones, iPads and computers can manage sessions, read their conversations and send messages. A sleeping Mac can't answer, so this stops idle sleep; the display can still turn off, and closing a laptop's lid still sleeps. This uses more battery when unplugged.")
+            }
+
+            Section {
+                Toggle("Let Claude sessions talk to other sessions", isOn: $agentTools)
+                LabeledContent("Linked computers") {
+                    Text(linked.computers.isEmpty ? "None" : linked.computers.map(\.name).joined(separator: ", "))
+                }
+            } header: {
+                Text("Claude Sessions")
+            } footer: {
+                Text("New sessions get Claudeman tools so Claude can list the sessions on this Mac and on linked computers, start one, send it a message and read the reply. Link a computer from the + menu in the sidebar. Applies to sessions started after you change it.")
             }
 
             if enabled {
@@ -29,7 +42,7 @@ struct RemoteSettingsView: View {
                             Text(verbatim: "\(entry.address):\(port)").textSelection(.enabled)
                         }
                     }
-                    Text("The iOS app finds this Mac automatically on the same Wi-Fi. When you're away, connect over Tailscale using its 100.x address.")
+                    Text("Other devices find this Mac automatically on the same network. When you're away, connect over Tailscale using its 100.x address.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -90,7 +103,7 @@ struct RemoteSettingsView: View {
                             .background(.white, in: RoundedRectangle(cornerRadius: 8))
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Scan with your iPhone or iPad camera, or the Claudeman Remote app.")
+                        Text("Scan with your iPhone or iPad camera, or the Claudeman Remote app. On another computer, choose Link a Computer and type the code.")
                         Text("Or enter this code:").foregroundStyle(.secondary)
                         Text(code.prefix(3) + " " + code.suffix(3))
                             .font(.system(size: 30, weight: .semibold, design: .monospaced))

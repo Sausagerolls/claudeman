@@ -205,7 +205,8 @@ final class RemoteAccess: ObservableObject {
 
     // MARK: Routing
 
-    func handle(_ request: HTTPRequest) async -> HTTPResponse {
+    /// `trusted` skips the token check, for requests made inside this app (the agent tools).
+    func handle(_ request: HTTPRequest, trusted: Bool = false) async -> HTTPResponse {
         let parts = request.path.split(separator: "/").map(String.init)   // ["api", ...]
         guard parts.first == "api" else { return .error("Not found.", status: 404) }
         let route = Array(parts.dropFirst())
@@ -218,11 +219,46 @@ final class RemoteAccess: ObservableObject {
             return pair(body)
         }
 
-        guard authenticate(request) else { return .error("Not paired, or this device was removed.", status: 401) }
+        guard trusted || authenticate(request) else { return .error("Not paired, or this device was removed.", status: 401) }
         let model = AppModel.shared
 
         if request.method == "GET", route == ["status"] {
             return .json(status())
+        }
+
+        if request.method == "POST", route == ["folders"] {
+            guard let body = decode(FolderRequest.self, request) else { return .error("Invalid body.", status: 400) }
+            guard !body.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .error("Give the folder a name.", status: 400)
+            }
+            let folder = model.createFolder(name: body.name, projectIDs: body.projectIDs ?? [])
+            return .json(folder.remote, status: 201)
+        }
+
+        if request.method == "PATCH", let id = Self.match(route, "folders", nil) {
+            guard model.folder(id: id) != nil else { return .error("Folder not found.", status: 404) }
+            guard let body = decode(FolderRequest.self, request),
+                  !body.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return .error("Give the folder a name.", status: 400)
+            }
+            model.renameFolder(id: id, to: body.name)
+            return .json(model.folder(id: id)!.remote)
+        }
+
+        if request.method == "DELETE", let id = Self.match(route, "folders", nil) {
+            guard model.folder(id: id) != nil else { return .error("Folder not found.", status: 404) }
+            model.deleteFolder(id: id)
+            return .json(["ok": true])
+        }
+
+        if request.method == "PUT", let id = Self.match(route, "projects", nil, "folder") {
+            guard model.project(id: id) != nil else { return .error("Project not found.", status: 404) }
+            guard let body = decode(MoveProjectRequest.self, request) else { return .error("Invalid body.", status: 400) }
+            if let folderID = body.folderID, model.folder(id: folderID) == nil {
+                return .error("Folder not found.", status: 404)
+            }
+            model.moveProject(id: id, toFolder: body.folderID)
+            return .json(["ok": true])
         }
 
         if request.method == "POST", let id = Self.match(route, "projects", nil, "sessions") {
@@ -460,10 +496,11 @@ final class RemoteAccess: ObservableObject {
                 path: project.displayPath,
                 folderExists: project.folderExists,
                 lastOpenedAt: project.lastOpenedAt,
-                sessions: model.sessions(for: project.id).map(\.remote)
+                sessions: model.sessions(for: project.id).map(\.remote),
+                folderID: project.folderID
             )
         }
-        return StatusResponse(server: pairedServerInfo, projects: projects)
+        return StatusResponse(server: pairedServerInfo, projects: projects, folders: model.folders.map(\.remote))
     }
 
     private func decode<T: Decodable>(_ type: T.Type, _ request: HTTPRequest) -> T? {
@@ -479,6 +516,10 @@ private extension LaunchMode {
         case .continueLast: self = .continueLast
         }
     }
+}
+
+extension ProjectFolder {
+    var remote: RemoteFolder { RemoteFolder(id: id, name: name) }
 }
 
 extension TerminalSession {

@@ -45,9 +45,9 @@
 		<string>_claudeman._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Claudeman uses the camera to scan the pairing QR code shown on your Mac.</string>
+	<string>Claudeman uses the camera to scan the pairing QR code shown on your computer.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Claudeman uses the local network to find your Mac and control Claude Code sessions on it.</string>
+	<string>Claudeman uses the local network to find your computer and control Claude Code sessions on it.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

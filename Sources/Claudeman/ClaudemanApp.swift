@@ -62,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppModel.shared.applyPreferences()
             RemoteAccess.shared.applySettings()
+            LinkedComputers.shared.startPolling()
+            AgentBridge.shared.start()
         }
     }
 

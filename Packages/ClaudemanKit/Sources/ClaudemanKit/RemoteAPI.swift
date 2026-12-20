@@ -100,10 +100,13 @@ public struct LaunchRequest: Codable, Sendable {
 public struct StatusResponse: Codable, Sendable {
     public var server: ServerInfo
     public var projects: [RemoteProject]
+    /// Folders, sorted by name. `nil` from Macs that don't support folders.
+    public var folders: [RemoteFolder]?
 
-    public init(server: ServerInfo, projects: [RemoteProject]) {
+    public init(server: ServerInfo, projects: [RemoteProject], folders: [RemoteFolder]? = nil) {
         self.server = server
         self.projects = projects
+        self.folders = folders
     }
 }
 
@@ -114,9 +117,13 @@ public struct RemoteProject: Codable, Identifiable, Hashable, Sendable {
     public var folderExists: Bool
     public var lastOpenedAt: Date?
     public var sessions: [RemoteSession]
+    /// The folder the project is grouped in, if any.
+    public var folderID: UUID?
 
-    public init(id: UUID, name: String, path: String, folderExists: Bool, lastOpenedAt: Date?, sessions: [RemoteSession]) {
+    public init(id: UUID, name: String, path: String, folderExists: Bool, lastOpenedAt: Date?, sessions: [RemoteSession],
+                folderID: UUID? = nil) {
         self.id = id
+        self.folderID = folderID
         self.name = name
         self.path = path
         self.folderExists = folderExists

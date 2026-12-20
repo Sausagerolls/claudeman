@@ -21,6 +21,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var projects: [Project] = [] {
         didSet { save() }
     }
+    /// Folders that group projects, kept sorted by name.
+    @Published private(set) var folders: [ProjectFolder] = [] {
+        didSet { saveFolders() }
+    }
     @Published var selectedProjectID: UUID?
     @Published private(set) var sessions: [TerminalSession] = []
     /// Selected session tab, per project.
@@ -29,16 +33,24 @@ final class AppModel: ObservableObject {
     @Published var isClonePresented = false
 
     private let storeURL: URL
+    private let foldersURL: URL
     private var sessionCounters: [UUID: Int] = [:]
 
-    private init() {
-        // CLAUDEMAN_DATA_DIR lets a development build use its own project list.
+    /// Where Claudeman keeps its data. CLAUDEMAN_DATA_DIR lets a development build use its own.
+    nonisolated static let supportDirectory: URL = {
         let support = ProcessInfo.processInfo.environment["CLAUDEMAN_DATA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("Claudeman", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        return support
+    }()
+
+    private init() {
+        let support = Self.supportDirectory
         storeURL = support.appendingPathComponent("projects.json")
+        foldersURL = support.appendingPathComponent("folders.json")
         load()
+        loadFolders()
 
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -99,8 +111,65 @@ final class AppModel: ObservableObject {
         if selectedProjectID == id { selectedProjectID = projects.first?.id }
     }
 
-    func moveProjects(from source: IndexSet, to destination: Int) {
-        projects.move(fromOffsets: source, toOffset: destination)
+    // MARK: Folders
+
+    func folder(id: UUID) -> ProjectFolder? {
+        folders.first { $0.id == id }
+    }
+
+    /// Projects in a folder, or those in no folder when `folderID` is nil, in sidebar order.
+    func projects(inFolder folderID: UUID?) -> [Project] {
+        projects.filter { $0.folderID == folderID }
+    }
+
+    @discardableResult
+    func createFolder(name: String, projectIDs: [UUID] = []) -> ProjectFolder {
+        let folder = ProjectFolder(name: Self.folderName(name))
+        folders.append(folder)
+        sortFolders()
+        projectIDs.forEach { moveProject(id: $0, toFolder: folder.id) }
+        return folder
+    }
+
+    func renameFolder(id: UUID, to name: String) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[index].name = Self.folderName(name)
+        sortFolders()
+    }
+
+    /// Deletes a folder. Its projects stay, outside any folder.
+    func deleteFolder(id: UUID) {
+        for index in projects.indices where projects[index].folderID == id {
+            projects[index].folderID = nil
+        }
+        folders.removeAll { $0.id == id }
+    }
+
+    /// Puts a project in a folder, or takes it out when `folderID` is nil.
+    func moveProject(id: UUID, toFolder folderID: UUID?) {
+        guard let index = projects.firstIndex(where: { $0.id == id }),
+              folderID == nil || folder(id: folderID!) != nil,
+              projects[index].folderID != folderID else { return }
+        projects[index].folderID = folderID
+    }
+
+    /// Reorders projects within one folder (or within those in no folder).
+    func moveProjects(inFolder folderID: UUID?, from source: IndexSet, to destination: Int) {
+        let slots = projects.indices.filter { projects[$0].folderID == folderID }
+        var group = slots.map { projects[$0] }
+        group.move(fromOffsets: source, toOffset: destination)
+        var reordered = projects
+        for (slot, project) in zip(slots, group) { reordered[slot] = project }
+        projects = reordered
+    }
+
+    private static func folderName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled Folder" : String(trimmed.prefix(100))
+    }
+
+    private func sortFolders() {
+        folders.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     func revealInFinder(_ project: Project) {
@@ -209,6 +278,26 @@ final class AppModel: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
         projects = (try? decoder.decode([Project].self, from: data)) ?? []
         selectedProjectID = projects.first?.id
+    }
+
+    private func loadFolders() {
+        guard let data = try? Data(contentsOf: foldersURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        folders = (try? decoder.decode([ProjectFolder].self, from: data)) ?? []
+        // Projects pointing at a folder that no longer exists go back to the top level.
+        let known = Set(folders.map(\.id))
+        for index in projects.indices where projects[index].folderID.map({ !known.contains($0) }) == true {
+            projects[index].folderID = nil
+        }
+    }
+
+    private func saveFolders() {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(folders) else { return }
+        try? data.write(to: foldersURL, options: .atomic)
     }
 
     private func save() {

@@ -54,6 +54,8 @@ final class TerminalSession: ObservableObject, Identifiable {
     private func start(in directory: String, command: String) {
         var arguments = mode.arguments
         if mode == .new, let claudeSessionID { arguments += ["--session-id", claudeSessionID] }
+        // Tools for talking to other sessions, here and on linked computers.
+        arguments += AgentBridge.shared.launchArguments(for: id)
 
         // Run through a login shell so the user's PATH (and therefore `claude`) is found
         // even when the app is launched from Finder. "$@" forwards the flags safely.
@@ -160,6 +162,7 @@ final class TerminalSession: ObservableObject, Identifiable {
     private func markEnded(exitCode: Int32?) {
         self.exitCode = exitCode
         isRunning = false
+        AgentBridge.shared.sessionEnded(id)
         onStateChange?()
     }
 }
