@@ -70,7 +70,16 @@ final class LinkedComputers: ObservableObject {
     func computer(matching text: String) -> LinkedComputer? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         if let id = UUID(uuidString: trimmed), let match = computer(id: id) { return match }
-        return computers.first { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }
+        return computers.first { Self.sameName($0.name, trimmed) }
+    }
+
+    /// Names match ignoring case and apostrophe style: macOS names use ’, people type '.
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        func normalized(_ s: String) -> String {
+            s.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'")
+                .trimmingCharacters(in: .whitespaces)
+        }
+        return normalized(a).localizedCaseInsensitiveCompare(normalized(b)) == .orderedSame
     }
 
     /// The linked computer and project with this project id, if any computer reported it.

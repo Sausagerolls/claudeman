@@ -436,7 +436,7 @@ final class AgentBridge {
     private func target(_ args: [String: Any]) throws -> (String, any Peer) {
         let text = (args["computer"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         if text.isEmpty || ["this", "local", "here"].contains(text.lowercased())
-            || text.localizedCaseInsensitiveCompare(thisName) == .orderedSame
+            || LinkedComputers.sameName(text, thisName)
             || text == RemoteAccess.shared.serverInfo.id {
             return (Self.thisComputer, LocalPeer())
         }
