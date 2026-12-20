@@ -110,6 +110,14 @@ final class TranscriptReader {
     }()
 
     private func parse(_ record: [String: Any]) -> [ChatMessage] {
+        // Newer Claude Code saves slash commands you type as system records.
+        if record["type"] as? String == "system", record["subtype"] as? String == "local_command",
+           record["isSidechain"] as? Bool != true,
+           let content = record["content"] as? String, let command = Self.slashCommand(in: content) {
+            let id = record["uuid"] as? String ?? UUID().uuidString
+            let timestamp = (record["timestamp"] as? String).flatMap(Self.isoFormatter.date(from:))
+            return [ChatMessage(id: id, kind: .user, text: command, timestamp: timestamp)]
+        }
         guard let type = record["type"] as? String, type == "user" || type == "assistant",
               record["isSidechain"] as? Bool != true, record["isMeta"] as? Bool != true,
               let message = record["message"] as? [String: Any] else { return [] }
@@ -184,7 +192,11 @@ final class TranscriptReader {
 
         var parts: [String] = []
         for raw in texts {
-            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Long pastes are stored wrapped in <pasted_content id="…"> … </pasted_content id="…">.
+            // Keep what was pasted, so the message isn't mistaken for injected context below.
+            let text = raw
+                .replacingOccurrences(of: #"</?pasted_content\b[^>]*>"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             if let command = Self.slashCommand(in: text) {
                 parts.append(command)
             } else if text.isEmpty || text.hasPrefix("<") || text.hasPrefix("Caveat:") || text.hasPrefix("[Image: source:") {

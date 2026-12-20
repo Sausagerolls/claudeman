@@ -11,7 +11,7 @@ exactly as it does in Terminal.app, with every session kept together in one wind
 - **Projects sidebar**: add a project from a folder (⌘N, or drag a folder onto the sidebar), or clone one straight from GitHub (⇧⌘N).
 - **Clone from GitHub**: browse your repositories through the GitHub CLI, or paste any `owner/repo` or URL. The clone becomes a new project and can start a Claude session right away.
 - **Folders**: group projects into folders in the sidebar. Right-click a project and choose Move to Folder, or use New Folder… in the toolbar menu. Folders are shared with every paired iPhone and iPad.
-- **Linked computers**: pair with Claudeman on another Mac or a Windows PC (+ menu › Link a Computer…) to see its projects in the sidebar, start sessions there and chat with them.
+- **Linked computers**: pair with Claudeman on another Mac or a Windows PC (File › Link a Computer…, ⌥⌘L) to see its projects in the sidebar, start sessions there and chat with them.
 - **Claude sessions working together**: every session Claudeman starts gets Claudeman tools (an MCP server on 127.0.0.1), so Claude can start a session here or on a linked computer, send it a message and wait for the reply. For example, the Mac side of an app can ask the Windows side to build and test against it. No cloud service is involved. See [docs/linking-and-agents.md](docs/linking-and-agents.md).
 - **Session tabs**: run several Claude Code sessions per project. They keep running while you switch tabs or projects.
 - **Restart ended sessions**: when Claude exits, start a new session, continue the last one (`claude --continue`), or pick an older one (`claude --resume`).

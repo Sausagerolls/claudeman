@@ -105,8 +105,11 @@ public enum ScreenReader {
     // MARK: Activity
 
     public static func activity(in lines: [String]) -> SessionActivity {
-        let tail = lines.suffix(8)
-        let working = tail.contains { $0.localizedCaseInsensitiveContains("esc to interrupt") }
+        // "esc to interrupt" is on the status bar under the input box in newer Claude Code, and
+        // tips or to-do lists can push it up; the spinner line ("✽ Thinking… (1m 7s") also counts.
+        let nonEmpty = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let working = nonEmpty.suffix(12).contains { $0.localizedCaseInsensitiveContains("esc to interrupt") }
+            || nonEmpty.suffix(30).contains(where: isSpinnerLine)
         guard working else { return SessionActivity(isWorking: false, label: nil) }
 
         // Status line: a spinner glyph, then a word ending in "…".
@@ -120,6 +123,14 @@ public enum ScreenReader {
             if !word.isEmpty, word.count < 40 { label = word; break }
         }
         return SessionActivity(isWorking: true, label: label)
+    }
+
+    /// A spinner glyph, a status word ending in "…", then a running timer: "✢ Tomfoolering… (2m 33s · ↓ 6.1k tokens)".
+    /// Finished turns read "✻ Cooked for 1s", without the "…", so they don't match.
+    static func isSpinnerLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard let first = trimmed.first, !first.isLetter, !first.isNumber, first != cursor, first != "⎿", first != "●" else { return false }
+        return trimmed.range(of: #"^\S\s*[^\s…]{2,40}…\s*\(\d"#, options: .regularExpression) != nil
     }
 
     // MARK: Prompts

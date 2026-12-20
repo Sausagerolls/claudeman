@@ -18,6 +18,9 @@ struct ClaudemanApp: App {
                     .keyboardShortcut("n")
                 Button("Clone from GitHub…") { model.isClonePresented = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
+                Divider()
+                Button("Link a Computer…") { model.isLinkPresented = true }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
             }
             CommandMenu("Session") {
                 ForEach(LaunchMode.allCases) { mode in

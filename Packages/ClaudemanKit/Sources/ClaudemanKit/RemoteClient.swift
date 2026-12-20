@@ -94,12 +94,13 @@ public struct RemoteClient: Sendable {
         return try await send("GET", path)
     }
 
+    /// Typing a long message can take the computer a while, so this allows 30 seconds.
     public func input(sessionID: UUID, _ input: InputRequest) async throws {
-        let _: [String: Bool] = try await send("POST", RemoteAPI.Path.input(sessionID), body: input)
+        let _: [String: Bool] = try await send("POST", RemoteAPI.Path.input(sessionID), body: input, timeout: 30)
     }
 
     public func answer(sessionID: UUID, _ answer: AnswerRequest) async throws {
-        let _: [String: Bool] = try await send("POST", RemoteAPI.Path.answer(sessionID), body: answer)
+        let _: [String: Bool] = try await send("POST", RemoteAPI.Path.answer(sessionID), body: answer, timeout: 30)
     }
 
     /// Raw bytes of an image in the conversation.
@@ -127,9 +128,11 @@ public struct RemoteClient: Sendable {
         try await send(method, path, body: Optional<ErrorResponse>.none)
     }
 
-    private func send<Body: Encodable, Response: Decodable>(_ method: String, _ path: String, body: Body?) async throws -> Response {
+    private func send<Body: Encodable, Response: Decodable>(
+        _ method: String, _ path: String, body: Body?, timeout: TimeInterval? = nil
+    ) async throws -> Response {
         let data = try body.map { try RemoteAPI.makeEncoder().encode($0) }
-        return try await send(method, path, rawBody: data, contentType: data == nil ? nil : "application/json")
+        return try await send(method, path, rawBody: data, contentType: data == nil ? nil : "application/json", timeout: timeout)
     }
 
     private func send<Response: Decodable>(

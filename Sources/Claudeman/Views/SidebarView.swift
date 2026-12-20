@@ -4,7 +4,6 @@ import SwiftUI
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var linked = LinkedComputers.shared
-    @State private var isLinkPresented = false
     @State private var computerPendingUnlink: LinkedComputer?
     @State private var projectPendingRemoval: Project?
     @State private var folderPendingDeletion: ProjectFolder?
@@ -68,7 +67,7 @@ struct SidebarView: View {
                         Label("New Folder…", systemImage: "folder")
                     }
                     Button {
-                        isLinkPresented = true
+                        model.isLinkPresented = true
                     } label: {
                         Label("Link a Computer…", systemImage: "desktopcomputer")
                     }
@@ -103,9 +102,6 @@ struct SidebarView: View {
             Button("Delete Folder", role: .destructive) { model.deleteFolder(id: folder.id) }
         } message: { _ in
             Text("Its projects stay in Claudeman, outside any folder.")
-        }
-        .sheet(isPresented: $isLinkPresented) {
-            LinkComputerView()
         }
         .confirmationDialog(
             "Unlink “\(computerPendingUnlink?.name ?? "")”?",

@@ -31,6 +31,7 @@ final class AppModel: ObservableObject {
     @Published var selectedSessionIDs: [UUID: UUID] = [:]
     @Published var editorRequest: ProjectEditorRequest?
     @Published var isClonePresented = false
+    @Published var isLinkPresented = false
 
     private let storeURL: URL
     private let foldersURL: URL

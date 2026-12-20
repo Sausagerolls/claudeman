@@ -26,12 +26,18 @@ struct RemoteSettingsView: View {
             Section {
                 Toggle("Let Claude sessions talk to other sessions", isOn: $agentTools)
                 LabeledContent("Linked computers") {
-                    Text(linked.computers.isEmpty ? "None" : linked.computers.map(\.name).joined(separator: ", "))
+                    HStack {
+                        Text(linked.computers.isEmpty ? "None" : linked.computers.map(\.name).joined(separator: ", "))
+                        Button("Link a Computer…") {
+                            AppModel.shared.isLinkPresented = true
+                            NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil)
+                        }
+                    }
                 }
             } header: {
                 Text("Claude Sessions")
             } footer: {
-                Text("New sessions get Claudeman tools so Claude can list the sessions on this Mac and on linked computers, start one, send it a message and read the reply. Link a computer from the + menu in the sidebar. Applies to sessions started after you change it.")
+                Text("New sessions get Claudeman tools so Claude can list the sessions on this Mac and on linked computers, start one, send it a message and read the reply. Link a computer with File › Link a Computer… (⌥⌘L), or the button above. Applies to sessions started after you change it.")
             }
 
             if enabled {

@@ -35,6 +35,9 @@ struct ContentView: View {
         .sheet(isPresented: $model.isClonePresented) {
             CloneRepositoryView()
         }
+        .sheet(isPresented: $model.isLinkPresented) {
+            LinkComputerView()
+        }
         // "Match Appearance" terminal themes follow the window's light/dark state.
         .onChange(of: colorScheme) { model.applyPreferences() }
     }

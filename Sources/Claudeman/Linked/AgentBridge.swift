@@ -74,6 +74,9 @@ final class AgentBridge {
     private let secret = AgentBridge.randomToken()
     /// Last transcript position read per "computer/session", so replies aren't returned twice.
     private var cursors: [String: Int] = [:]
+    /// Message ids that existed before the last message was sent, per "computer/session". Replies are
+    /// whatever is new compared with these, which doesn't depend on how the other computer counts cursors.
+    private var baselines: [String: Set<String>] = [:]
     private let configDirectory = AgentBridge.makeConfigDirectory()
 
     private lazy var server = HTTPServer(
@@ -348,23 +351,38 @@ final class AgentBridge {
             let sessionID = try sessionID(args)
             let text = (args["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw ToolError("text is empty.") }
-            let before = try await peer.chat(sessionID: sessionID, after: nil)
+            let before = try await Self.retrying { try await peer.chat(sessionID: sessionID, after: nil) }
             guard before.session.isRunning else {
                 throw ToolError("\(before.session.name) has ended. Start a new session or continue it with start_session (mode: continue).")
             }
             if let prompt = before.prompt {
                 throw ToolError("The session is waiting on a prompt, so the message wasn't sent. Answer it first with answer_prompt.\n\n" + Self.describe(prompt))
             }
-            try await peer.input(sessionID: sessionID, InputRequest(text: header(for: caller) + text, submit: true))
             let key = cursorKey(computer, sessionID)
             cursors[key] = before.cursor
+            baselines[key] = Set(before.messages.map(\.id))
+            do {
+                try await peer.input(sessionID: sessionID, InputRequest(text: header(for: caller) + text, submit: true))
+            } catch let error as URLError where error.code == .timedOut {
+                // The other computer may still have typed it. Look before reporting a failure,
+                // because sending again could deliver the message twice.
+                try await Task.sleep(for: .seconds(3))
+                let screen = (try? await peer.chat(sessionID: sessionID, after: nil))?.screen.lines.joined(separator: "\n") ?? ""
+                guard screen.contains(String(text.prefix(40))) || screen.contains("[Message from Claude Code on") else {
+                    throw ToolError("Sending timed out and the message doesn't appear on the session's screen, so it probably wasn't delivered. Check with get_screen before sending again.")
+                }
+            }
             guard args["wait"] as? Bool ?? true else { return "Sent. Call wait_for_reply to read the answer." }
             return try await waitForReply(peer: peer, sessionID: sessionID, key: key, timeout: timeout(args))
         case "wait_for_reply":
             let (computer, peer) = try target(args)
             let sessionID = try sessionID(args)
             let key = cursorKey(computer, sessionID)
-            if cursors[key] == nil { cursors[key] = try await peer.chat(sessionID: sessionID, after: nil).cursor }
+            if cursors[key] == nil {
+                let current = try await Self.retrying { try await peer.chat(sessionID: sessionID, after: nil) }
+                cursors[key] = current.cursor
+                baselines[key] = Set(current.messages.map(\.id))
+            }
             return try await waitForReply(peer: peer, sessionID: sessionID, key: key, timeout: timeout(args))
         case "read_messages":
             let (_, peer) = try target(args)
@@ -426,7 +444,7 @@ final class AgentBridge {
         guard let computer = linked.computer(matching: text) ?? linked.computers.first(where: { $0.serverID == text }),
               let client = linked.client(for: computer.id) else {
             let names = [thisName + " (this)"] + linked.computers.map(\.name)
-            throw ToolError("No linked computer called “\(text)”. Computers: \(names.joined(separator: ", ")). Link computers in Claudeman's sidebar + menu.")
+            throw ToolError("No linked computer called “\(text)”. Computers: \(names.joined(separator: ", ")). Link one in Claudeman with File › Link a Computer… (⌥⌘L).")
         }
         return (computer.name, client)
     }
@@ -490,7 +508,7 @@ final class AgentBridge {
             }
         }
         if LinkedComputers.shared.computers.isEmpty {
-            sections.append("No other computers are linked. The user can link one from the + menu in Claudeman's sidebar.")
+            sections.append("No other computers are linked. The user can link one in Claudeman with File › Link a Computer… (⌥⌘L).")
         }
         return sections.joined(separator: "\n\n")
     }
@@ -561,7 +579,9 @@ final class AgentBridge {
         var last: ChatResponse?
 
         while true {
-            let response = try await peer.chat(sessionID: sessionID, after: cursors[key])
+            let response = try await Self.retrying(until: deadline) { [cursors] in
+                try await peer.chat(sessionID: sessionID, after: cursors[key])
+            }
             if response.reset {
                 // The transcript was replaced (first load or a new file): keep what follows the last message typed.
                 let lastUser = response.messages.lastIndex { $0.kind == .user }
@@ -579,7 +599,8 @@ final class AgentBridge {
             let replied = collected.contains { $0.kind == .assistant }
             if !working && (replied || sawWork) {
                 idlePolls += 1
-                if idlePolls >= 2 { break }
+                // Before any reply exists, allow longer: a permission check can pause Claude for 15 seconds or so.
+                if idlePolls >= (replied ? 2 : 4) { break }
             } else {
                 idlePolls = 0
             }
@@ -590,8 +611,48 @@ final class AgentBridge {
             try await Task.sleep(for: .seconds(2))
         }
 
-        var text = Self.format(collected.filter { $0.kind != .user })
-        if text.isEmpty { text = "(Claude finished without writing a reply.)" }
+        // The transcript can lag behind the screen, and cursors can differ between computers, so
+        // compare a fresh read with the messages that existed before sending, and wait briefly for it.
+        var reply = collected.filter { $0.kind != .user }
+        for attempt in 0..<4 {
+            if let fresh = try? await peer.chat(sessionID: sessionID, after: nil) {
+                last = fresh
+                if let baseline = baselines[key] {
+                    let known = Set(reply.map(\.id))
+                    reply += fresh.messages.filter { $0.kind != .user && !baseline.contains($0.id) && !known.contains($0.id) }
+                }
+            }
+            if reply.contains(where: { $0.kind == .assistant }) || attempt == 3 { break }
+            try await Task.sleep(for: .seconds(2))
+        }
+
+        // The next wait only returns messages after these.
+        baselines[key, default: []].formUnion(reply.map(\.id))
+        if let last { baselines[key, default: []].formUnion(last.messages.map(\.id)) }
+
+        var text = Self.format(reply)
+        if !reply.contains(where: { $0.kind == .assistant }), let screen = last?.screen {
+            // Last resort: what the terminal shows.
+            let lines = screen.lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            text += (text.isEmpty ? "" : "\n\n") + "(No reply in the transcript yet. The end of the screen shows:)\n" + lines.suffix(30).joined(separator: "\n")
+        }
         return last.map { Self.footer(text, $0) } ?? text
+    }
+
+    /// Runs a request again after network hiccups (timeouts, dropped connections), up to 6 times
+    /// or until `deadline`. Errors from the other computer itself (such as 404) are not retried.
+    private static func retrying<T>(until deadline: Date = .distantFuture, _ operation: () async throws -> T) async throws -> T {
+        var failures = 0
+        while true {
+            do {
+                return try await operation()
+            } catch let error as URLError where error.code != .cancelled {
+                failures += 1
+                if failures >= 6 || Date() >= deadline {
+                    throw ToolError("Couldn't reach the computer after \(failures) tries: \(error.localizedDescription)")
+                }
+                try await Task.sleep(for: .seconds(2))
+            }
+        }
     }
 }
